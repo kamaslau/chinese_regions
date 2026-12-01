@@ -3,7 +3,7 @@ import Koa from 'koa';
 import Router from '@koa/router';
 import fs from 'fs-extra';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 // Local
 import { consoleInit, consoleStart, briefLog } from './utils.js';
 import { fetchSource, parseRawHTML, generateJSON } from './processor.js';
@@ -11,43 +11,58 @@ import { router as apiRouter } from './routers/index.js';
 const isDev = process.env.NODE_ENV !== 'production';
 const fileName = fileURLToPath(import.meta.url);
 const dirName = dirname(fileName);
-// 输出程序初始化信息
-// console.log('process.env: ', process.env)
+const projectRoot = resolve(dirName, '..');
+const serverPort = Number(process.env.PORT ?? 3000);
+// Emit bootstrap information
 consoleInit();
-// 创建Koa.js实例
 const app = new Koa();
-// 简易日志
+// Request log
 app.use(briefLog);
-// 兜底错误处理
+// Fallback error handler
 app.on('error', (error, ctx) => {
     console.error('server error: ', error);
-    ctx.status = error.code ?? 501;
-    ctx.body = { content: error.message };
+    if (ctx !== undefined) {
+        ctx.status = typeof error.status === 'number' ? error.status : 500;
+        ctx.body = { content: error.message };
+    }
 });
-// 预加载数据集到 app.context
-const dataset = await fs.readJSON(join(dirName, '..', 'out', 'all.min.json'));
+// Preload the dataset into app.context
+const emptyDataset = { province: [], city: [], county: [] };
+let dataset = emptyDataset;
+try {
+    dataset = (await fs.readJSON(join(projectRoot, 'out', 'all.min.json')));
+}
+catch (error) {
+    console.error(error);
+}
+// Always publish a dataset (empty on failure) so the routers keep answering
+// with an empty list instead of throwing on an undefined context property.
+app.context.dataset = dataset;
 if (Object.keys(dataset).length === 0) {
     console.warn('Dataset not loaded into app.context.dataset');
 }
-else {
-    app.context.dataset = dataset;
-    if (isDev) {
-        console.log('Dataset loaded into app.context.dataset: ', `${dataset.province?.length} provinces\n`, `${dataset.city?.length} cities\n`, `${dataset.county?.length} counties`);
-    }
+else if (isDev) {
+    console.log('Dataset loaded into app.context.dataset: ', `${dataset.province?.length} provinces\n`, `${dataset.city?.length} cities\n`, `${dataset.county?.length} counties`);
 }
-// 创建路由实例
+// Create the router instance
 const router = new Router();
 app.use(router.routes()).use(router.allowedMethods());
 // Category
 router.get('/', async (ctx) => {
     ctx.body = {
-        api: 'http://localhost:3000/api',
-        parse: 'http://localhost:3000/parse'
+        api: `http://localhost:${serverPort}/api`,
+        parse: `http://localhost:${serverPort}/parse`
     };
 });
 // API(RESTful)
 router.use(apiRouter.routes(), apiRouter.allowedMethods());
-// 解析源数据并生成文件
+/** Read one of the static datasets (Hong Kong, Macao, Taiwan). */
+const readStaticRegions = async (name) => {
+    const absolutePath = join(dirName, 'static', `${name}.json`);
+    const data = await fs.readJSON(absolutePath);
+    return data;
+};
+// Parse the source page and regenerate the dataset files
 router.get('/parse', async (ctx) => {
     let url;
     let errorMessage;
@@ -67,7 +82,7 @@ router.get('/parse', async (ctx) => {
         ctx.body = { message: errorMessage, figureURL: 'https://http.cat/400' };
         return;
     }
-    // 请求源数据页面
+    // Request the source page
     const rawData = await fetchSource(url);
     if (typeof rawData !== 'string' || rawData.length === 0) {
         ctx.status = 400;
@@ -76,42 +91,42 @@ router.get('/parse', async (ctx) => {
     }
     else if (isDev) {
         console.log('Source fetched');
-        // console.log('rawData: ', rawData)
     }
-    // 解析大陆行政区源数据
-    const dataset = parseRawHTML(rawData);
-    // const dataset: Regions = { province: [], city: [], county: [] }
-    // 解析各特别行政区源数据
-    const sars = ['macau', 'hongkong', 'taiwan'];
-    const readJSON = async (fileName) => {
-        const absolutePath = join(dirName, 'static', `${fileName}.json`);
-        const data = await fs.readJSON(absolutePath);
-        return data;
-    };
-    await Promise.all(sars.map(async (file) => {
-        await readJSON(file).then((data) => {
-            console.log(`${file} contains: `, `${data.province?.length ?? 0} provinces`, `${data.city?.length ?? 0} cities`, `${data.county?.length ?? 0} counties`);
-            // 合并数据集入 dataset
+    // Parse the mainland dataset
+    const parsed = parseRawHTML(rawData);
+    // Parse the datasets of the special administrative regions and Taiwan.
+    // A failure here must abort the run: writing a partially merged dataset
+    // would silently drop those regions from the published package.
+    const staticNames = ['macau', 'hongkong', 'taiwan'];
+    try {
+        const statics = await Promise.all(staticNames.map((name) => readStaticRegions(name)));
+        statics.forEach((data, index) => {
+            const name = staticNames[index];
+            console.log(`${name} contains: `, `${data.province?.length ?? 0} provinces`, `${data.city?.length ?? 0} cities`, `${data.county?.length ?? 0} counties`);
             if (data.province?.length)
-                dataset.province.push(...data.province);
+                parsed.province.push(...data.province);
             if (data.city?.length)
-                dataset.city.push(...data.city);
+                parsed.city.push(...data.city);
             if (data.county?.length)
-                dataset.county.push(...data.county);
-        }).catch(error => console.error(error));
-    }));
-    // 将数据集写入 app.context
-    app.context.dataset = dataset;
-    // 生成可用文件
-    const files = generateJSON(dataset);
-    // 输出业务摘要
+                parsed.county.push(...data.county);
+        });
+    }
+    catch (error) {
+        console.error(error);
+        ctx.status = 500;
+        ctx.body = { message: '静态数据集读取失败，未写入任何文件', detail: String(error) };
+        return;
+    }
+    // Publish the dataset to app.context
+    app.context.dataset = parsed;
+    // Generate the distributable files
+    const files = generateJSON(parsed, join(projectRoot, 'out'));
     ctx.status = 200;
     ctx.body = {
-        dataset,
+        dataset: parsed,
         files
     };
 });
-const serverPort = process.env.PORT ?? 3000;
 app.listen(serverPort);
-// 输出业务启动信息
+// Emit startup information
 consoleStart();

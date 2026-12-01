@@ -1,4 +1,23 @@
 import os from 'node:os';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+/**
+ * Read the package metadata of this repository.
+ *
+ * `npm_package_name` / `npm_package_version` are only injected when the process
+ * is started through a package-manager script, so the manifest is read directly
+ * to keep the banner readable under `node src/app.ts` as well.
+ */
+const readPackageMeta = () => {
+    try {
+        const manifestPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
+        return JSON.parse(readFileSync(manifestPath, 'utf8'));
+    }
+    catch {
+        return {};
+    }
+};
 const periods = {
     _h: 3600,
     _d: 86400,
@@ -79,7 +98,10 @@ const getClientIP = (req) => {
  * 输出程序初始化信息
  */
 const consoleInit = () => {
-    console.log('\x1b[32m%s\x1b[0m', '\n\n🟡 ============================', `\n\n🚀 Launching ${process.env.npm_package_name} v${process.env.npm_package_version}`, `\n\n✨ Node.js ${process.version} is started under ${process.env.NODE_ENV}\n`);
+    const meta = readPackageMeta();
+    const packageName = process.env.npm_package_name ?? meta.name ?? 'unknown';
+    const packageVersion = process.env.npm_package_version ?? meta.version ?? '0.0.0';
+    console.log('\x1b[32m%s\x1b[0m', '\n\n🟡 ============================', `\n\n🚀 Launching ${packageName} v${packageVersion}`, `\n\n✨ Node.js ${process.version} is started under ${process.env.NODE_ENV ?? 'development'}\n`);
 };
 /**
  * 输出业务启动信息
@@ -88,7 +110,7 @@ const consoleInit = () => {
  */
 const consoleStart = (graphqlPath = undefined) => {
     const serverPort = process.env.PORT ?? 3000;
-    console.log('\x1b[32m%s\x1b[0m', `\n👂 Koa.js w/ ${process.env.ER_ENGINE} now listening on ${serverPort} at:\n`);
+    console.log('\x1b[32m%s\x1b[0m', `\n👂 Koa.js now listening on ${serverPort} at:\n`);
     console.log('\x1b[32m%s\x1b[33m', 'Root    ', `http://localhost:${serverPort}`);
     if (typeof graphqlPath === 'string') {
         console.log('\x1b[32m%s\x1b[33m%s\x1b[0m', 'GraphQL  ', `http://localhost:${serverPort}${graphqlPath}\n`);

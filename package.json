@@ -26,9 +26,9 @@
   "type": "module",
   "main": "out/all.min.json",
   "scripts": {
-    "build": "tsc",
-    "start": "node --env-file=.env.local dist/app.js",
-    "start:dev": "node --env-file=.env.local --watch=.env.local --watch=pnpm-lock.yaml --watch=tsconfig.json --watch-path=./src --watch-path=./types src/app.ts",
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "start": "node --env-file-if-exists=.env.local dist/app.js",
+    "start:dev": "node --env-file-if-exists=.env.local --watch=.env.local --watch=pnpm-lock.yaml --watch=tsconfig.json --watch-path=./src --watch-path=./types src/app.ts",
     "test": "node --test",
     "lint": "eslint --fix .",
     "prepare": "husky"

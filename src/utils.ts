@@ -4,6 +4,26 @@
 // External
 import type Koa from 'koa'
 import os from 'node:os'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+/**
+ * Read the package metadata of this repository.
+ *
+ * `npm_package_name` / `npm_package_version` are only injected when the process
+ * is started through a package-manager script, so the manifest is read directly
+ * to keep the banner readable under `node src/app.ts` as well.
+ */
+const readPackageMeta = (): { name?: string; version?: string } => {
+  try {
+    const manifestPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json')
+
+    return JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: string; version?: string }
+  } catch {
+    return {}
+  }
+}
 
 /**
  * 常用时间区间
@@ -125,11 +145,15 @@ const getClientIP = (req: ClientRequest): string => {
  * 输出程序初始化信息
  */
 const consoleInit = (): void => {
+  const meta = readPackageMeta()
+  const packageName = process.env.npm_package_name ?? meta.name ?? 'unknown'
+  const packageVersion = process.env.npm_package_version ?? meta.version ?? '0.0.0'
+
   console.log(
     '\x1b[32m%s\x1b[0m',
     '\n\n🟡 ============================',
-    `\n\n🚀 Launching ${process.env.npm_package_name as string} v${process.env.npm_package_version as string}`,
-    `\n\n✨ Node.js ${process.version} is started under ${process.env.NODE_ENV as string}\n`
+    `\n\n🚀 Launching ${packageName} v${packageVersion}`,
+    `\n\n✨ Node.js ${process.version} is started under ${process.env.NODE_ENV ?? 'development'}\n`
   )
 }
 
@@ -142,7 +166,7 @@ const consoleStart = (graphqlPath: undefined | string = undefined): void => {
   const serverPort = process.env.PORT ?? 3000
 
   console.log(
-    '\x1b[32m%s\x1b[0m', `\n👂 Koa.js w/ ${process.env.ER_ENGINE as string} now listening on ${serverPort} at:\n`
+    '\x1b[32m%s\x1b[0m', `\n👂 Koa.js now listening on ${serverPort} at:\n`
   )
   console.log(
     '\x1b[32m%s\x1b[33m',

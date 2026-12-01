@@ -238,10 +238,12 @@ export default function RegionSelector() {
 ```bash
 git clone https://github.com/kamaslau/chinese_regions.git
 cd chinese_regions
-cp .env.example .env.local # 可在此配置服务端口
+cp .env.example .env.local # 可选：配置服务端口与源数据地址；缺省时以 3000 端口启动
 pnpm i
 pnpm start
 ```
+
+`.env.local` 必须位于项目根目录（与 `package.json` 同级），子目录中的同名文件不会被读取。缺少该文件时服务仍可启动，仅 `SOURCE_URL` 相关的 `/parse` 接口会返回 `400`。
 
 以通过 **3000** 端口（即 `.env.example` 中既有的默认配置）进行服务为例，可相应路径如下：
 
@@ -376,6 +378,7 @@ interface County extends City {
 特殊情形：
 
 - 对于北京、天津、上海、重庆等直辖市，以及香港、澳门等特别行政区，省、市信息是相同的；
+- 对于省（自治区）直辖的县级行政区（区划代码第 3、4 位为 `90`，如 `419001` 济源市），其所属市级行政区为汇总码 `XX9000`（如 `419000`），名称取自源数据中的「省直辖县级行政单位」；
 - 对于澳门特别行政区,由于民政部未发布正式数据，而“澳门、氹仔、路环”的地理分区略显粗放，因而采用约定俗成的“堂区”这一教源分区。
 
 此外，一些经济概念上的区域并非行政区划。例如，[成都市天府新区](https://cdstfxq.sczwfw.gov.cn/)作为四川省成都市的直管区（如华阳街道、万安街道、兴隆街道等），虽然经济和社会事务由四川省天府新区管理委员会（省级派出机构）直接进行管理，但在行政区划上仍属于成都市双流区。

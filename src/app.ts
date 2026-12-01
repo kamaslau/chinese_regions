@@ -3,7 +3,7 @@ import Koa from 'koa'
 import Router from '@koa/router'
 import fs from 'fs-extra'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 // Local
 import { consoleInit, consoleStart, briefLog } from './utils.ts'
@@ -13,57 +13,75 @@ import { router as apiRouter } from './routers/index.ts'
 const isDev = process.env.NODE_ENV !== 'production'
 const fileName = fileURLToPath(import.meta.url)
 const dirName = dirname(fileName)
+const projectRoot = resolve(dirName, '..')
+const serverPort = Number(process.env.PORT ?? 3000)
 
-// 输出程序初始化信息
-// console.log('process.env: ', process.env)
+// Emit bootstrap information
 consoleInit()
 
-// 创建Koa.js实例
 const app = new Koa()
 
-// 简易日志
+// Request log
 app.use(briefLog)
 
-// 兜底错误处理
-app.on('error', (error, ctx): void => {
+// Fallback error handler
+app.on('error', (error: Error & { status?: number }, ctx): void => {
   console.error('server error: ', error)
 
-  ctx.status = error.code ?? 501
-  ctx.body = { content: error.message }
+  if (ctx !== undefined) {
+    ctx.status = typeof error.status === 'number' ? error.status : 500
+    ctx.body = { content: error.message }
+  }
 })
 
-// 预加载数据集到 app.context
-const dataset = await fs.readJSON(join(dirName, '..', 'out', 'all.min.json')) as Regions
-if (Object.keys(dataset).length === 0) {
-  console.warn('Dataset not loaded into app.context.dataset')
-} else {
-  app.context.dataset = dataset
-  if (isDev) {
-    console.log(
-      'Dataset loaded into app.context.dataset: ',
-      `${dataset.province?.length} provinces\n`,
-      `${dataset.city?.length} cities\n`,
-      `${dataset.county?.length} counties`
-    )
-  }
+// Preload the dataset into app.context
+const emptyDataset: Regions = { province: [], city: [], county: [] }
+let dataset: Regions = emptyDataset
+try {
+  dataset = (await fs.readJSON(join(projectRoot, 'out', 'all.min.json'))) as Regions
+} catch (error) {
+  console.error(error)
 }
 
-// 创建路由实例
+// Always publish a dataset (empty on failure) so the routers keep answering
+// with an empty list instead of throwing on an undefined context property.
+app.context.dataset = dataset
+
+if (Object.keys(dataset).length === 0) {
+  console.warn('Dataset not loaded into app.context.dataset')
+} else if (isDev) {
+  console.log(
+    'Dataset loaded into app.context.dataset: ',
+    `${dataset.province?.length} provinces\n`,
+    `${dataset.city?.length} cities\n`,
+    `${dataset.county?.length} counties`
+  )
+}
+
+// Create the router instance
 const router = new Router()
 app.use(router.routes()).use(router.allowedMethods())
 
 // Category
 router.get('/', async (ctx) => {
   ctx.body = {
-    api: 'http://localhost:3000/api',
-    parse: 'http://localhost:3000/parse'
+    api: `http://localhost:${serverPort}/api`,
+    parse: `http://localhost:${serverPort}/parse`
   }
 })
 
 // API(RESTful)
 router.use(apiRouter.routes(), apiRouter.allowedMethods())
 
-// 解析源数据并生成文件
+/** Read one of the static datasets (Hong Kong, Macao, Taiwan). */
+const readStaticRegions = async (name: string): Promise<Regions> => {
+  const absolutePath = join(dirName, 'static', `${name}.json`)
+  const data = await fs.readJSON(absolutePath)
+
+  return data as Regions
+}
+
+// Parse the source page and regenerate the dataset files
 router.get('/parse', async (ctx) => {
   let url: URL | undefined
   let errorMessage: string | undefined
@@ -84,7 +102,7 @@ router.get('/parse', async (ctx) => {
     return
   }
 
-  // 请求源数据页面
+  // Request the source page
   const rawData = await fetchSource(url as URL)
   if (typeof rawData !== 'string' || rawData.length === 0) {
     ctx.status = 400
@@ -92,53 +110,52 @@ router.get('/parse', async (ctx) => {
     return
   } else if (isDev) {
     console.log('Source fetched')
-    // console.log('rawData: ', rawData)
   }
 
-  // 解析大陆行政区源数据
-  const dataset = parseRawHTML(rawData)
-  // const dataset: Regions = { province: [], city: [], county: [] }
+  // Parse the mainland dataset
+  const parsed = parseRawHTML(rawData)
 
-  // 解析各特别行政区源数据
-  const sars: string[] = ['macau', 'hongkong', 'taiwan']
-  const readJSON = async (fileName: string): Promise<Regions> => {
-    const absolutePath = join(dirName, 'static', `${fileName}.json`)
-    const data = await fs.readJSON(absolutePath)
-    return data as Regions
-  }
+  // Parse the datasets of the special administrative regions and Taiwan.
+  // A failure here must abort the run: writing a partially merged dataset
+  // would silently drop those regions from the published package.
+  const staticNames: string[] = ['macau', 'hongkong', 'taiwan']
+  try {
+    const statics = await Promise.all(staticNames.map((name) => readStaticRegions(name)))
 
-  await Promise.all(sars.map(async (file) => {
-    await readJSON(file).then((data: Regions) => {
+    statics.forEach((data: Regions, index: number) => {
+      const name = staticNames[index]
       console.log(
-        `${file} contains: `,
+        `${name} contains: `,
         `${data.province?.length ?? 0} provinces`,
         `${data.city?.length ?? 0} cities`,
         `${data.county?.length ?? 0} counties`
       )
 
-      // 合并数据集入 dataset
-      if (data.province?.length) dataset.province.push(...data.province)
-      if (data.city?.length) dataset.city.push(...data.city)
-      if (data.county?.length) dataset.county.push(...data.county)
-    }).catch(error => console.error(error))
-  }))
+      if (data.province?.length) parsed.province.push(...data.province)
+      if (data.city?.length) parsed.city.push(...data.city)
+      if (data.county?.length) parsed.county.push(...data.county)
+    })
+  } catch (error) {
+    console.error(error)
+    ctx.status = 500
+    ctx.body = { message: '静态数据集读取失败，未写入任何文件', detail: String(error) }
+    return
+  }
 
-  // 将数据集写入 app.context
-  app.context.dataset = dataset
+  // Publish the dataset to app.context
+  app.context.dataset = parsed
 
-  // 生成可用文件
-  const files = generateJSON(dataset)
+  // Generate the distributable files
+  const files = generateJSON(parsed, join(projectRoot, 'out'))
 
-  // 输出业务摘要
   ctx.status = 200
   ctx.body = {
-    dataset,
+    dataset: parsed,
     files
   }
 })
 
-const serverPort = process.env.PORT ?? 3000
 app.listen(serverPort)
 
-// 输出业务启动信息
+// Emit startup information
 consoleStart()

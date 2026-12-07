@@ -37,7 +37,7 @@
     "@eslint/js": "^10.0.1",
     "@tsconfig/node26": "^26.0.2",
     "@types/fs-extra": "^11.0.4",
-    "@types/koa": "^3.0.3",
+    "@types/koa": "^3.0.4",
     "@types/node": "^26.6.11",
     "@typescript/native": "npm:typescript@^7.0.2",
     "cheerio": "^1.2.0",

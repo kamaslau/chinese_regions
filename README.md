@@ -12,7 +12,7 @@
 
 中华人民共和国民政部区划地名司官方公布的行政区划信息数据，含省/直辖市/特别行政区、市、区/县级行政区划代码及名称；[香港、澳门、台湾等地区](#关于港澳台地区)数据均已精确到区/县级别。
 
-当前数据最后更新于 2026 年 02 月 20 日，根据[中华人民共和国民政部于 2025 年 04 月 25 日最新发布的数据](https://www.mca.gov.cn/mzsj/xzqh/2025/202401xzqh.html)生成，一般为发生某地（或数地）行政区划调整后进行相应更新，如撤并、县改区、市直辖等。对于具体行政区划变更情况，可参见[更新日志](./CHANGE_LOG.md)
+当前数据集根据[中华人民共和国民政部于 2025 年 04 月 25 日最新发布的数据](https://www.mca.gov.cn/mzsj/xzqh/2025/202401xzqh.html)生成，一般为发生某地（或数地）行政区划调整后进行相应更新，如撤并、县改区、市直辖等。具体版本、来源与记录数以数据集内的 `meta` 字段为准，行政区划变更情况可参见[更新日志](./CHANGE_LOG.md)。
 
 ## 应用场景
 
@@ -42,16 +42,40 @@
 pnpm add chinese_regions
 ```
 
+包提供以下入口，均已在 `package.json#exports` 中声明，可直接被 TypeScript 识别，无需手写 `declare module`：
+
+| 入口 | 内容 | 大小（gzip） |
+| --- | --- | --- |
+| `chinese_regions` | 全量文档（`meta` + 省 + 市 + 区县） | 约 38 KB |
+| `chinese_regions/province` | 34 条省级行政区 | 约 0.6 KB |
+| `chinese_regions/city/<p_code>` | 某省下辖的市级列表 | 约 0.3–1.5 KB |
+| `chinese_regions/county/<c_code>` | 某市下辖的区县列表 | 约 0.2–4 KB |
+
+`all.min.json` 与 `province.min.json` 附带预压缩的 `.gz` / `.br` 文件（如 `chinese_regions/out/all.min.json.br`），供不开启压缩的静态主机直接命中；`city/` 与 `county/` 下的单文件仅数百字节至数 KB，交由服务器或 CDN 实时压缩（如 jsDelivr、nginx `gzip on`），以免单包体积翻三倍。
+
 ```typescript
-import Regions from "chinese_regions" with { type: "json" };
-// import Regions from "chinese_regions"; // 若 tsconfig.json 中已配置 "resolveJsonModule": true
+// 打包器（Next.js / Vite / webpack / Turbopack）：直接默认导入，无需 import attribute
+import regions from "chinese_regions";
+import provinces from "chinese_regions/province";
+
+// Node.js 原生 ESM：JSON 模块必须声明类型，否则抛 ERR_IMPORT_ATTRIBUTE_MISSING
+// import regions from "chinese_regions" with { type: "json" };
+
+// CommonJS：require 无需额外声明
+// const regions = require("chinese_regions");
 
 console.log(
-  `${Regions.province?.length ?? 0} provinces, `,
-  `${Regions.city?.length ?? 0} cities, `,
-  `${Regions.county?.length ?? 0} counties, `,
-  "loaded from package chinese_regions",
+  `${regions.meta.version} / ${regions.meta.generatedAt}`,
+  `${regions.province.length} provinces, ${regions.city.length} cities, ${regions.county.length} counties`,
 );
+```
+
+按需加载（级联选择器推荐用法，只拉取当前分支）：
+
+```typescript
+const cities = await import(`chinese_regions/city/${provinceCode}.json`, {
+  with: { type: "json" },
+}).then((module) => module.default);
 ```
 
 #### Next.js/React.js 组件示例
@@ -75,13 +99,16 @@ console.log(
 "use client";
 
 import { useState, useMemo } from "react";
-import { province, city, county } from "chinese_regions" with { type: "json" }; // https://www.npmjs.com/package/chinese_regions
+import regions from "chinese_regions"; // https://www.npmjs.com/package/chinese_regions
+import type { City, County, Province } from "chinese_regions";
+
+const { province, city, county } = regions;
 
 export default function RegionSelector() {
   console.log(
-    `${province.length ?? 0} provinces, `,
-    `${city.length ?? 0} cities, `,
-    `${county.length ?? 0} counties, `,
+    `${province.length} provinces, `,
+    `${city.length} cities, `,
+    `${county.length} counties, `,
     "loaded from package chinese_regions",
   );
 
@@ -91,16 +118,17 @@ export default function RegionSelector() {
 
   // 市选项：根据省筛选
   const cityOptions = useMemo(() => {
-    if (!selectedProvince) return [];
+    if (!selectedProvince) return [] as City[];
     const code = Number(selectedProvince);
-    return (city ?? []).filter((item) => item.p_code === code);
+    return city.filter((item: City) => item.p_code === code);
   }, [selectedProvince]);
 
-  // 县选项：根据市筛选，没有选市时返回空数组
+  // 县选项：根据市筛选，没有选市时返回空数组；
+  // 东莞、中山、儋州、嘉峪关等不设区县的地级市，此处即为空数组
   const countyOptions = useMemo(() => {
-    if (!selectedCity) return [];
+    if (!selectedCity) return [] as County[];
     const code = Number(selectedCity);
-    const filtered = (county ?? []).filter((item) => item.c_code === code);
+    const filtered = county.filter((item: County) => item.c_code === code);
     // 排序：区 → 市 → 县 → 旗
     return filtered.sort((a, b) => {
       const order: Record<string, number> = { 区: 1, 市: 2, 县: 3, 旗: 4 };
@@ -256,15 +284,29 @@ pnpm start
 
 ## 数据结构
 
-`Regions` 对象包含以下 3 个数组：
+`Regions` 对象包含 3 个数组及一份元信息：
 
 ```ts
 interface Regions {
+  meta?: RegionMeta; // 版本、来源、生成日期与记录数；仅全量文档包含
   province: Province[]; // 省级行政区数组
   city: City[]; // 市级行政区数组
   county: County[]; // 区县级行政区数组
 }
 ```
+
+### 元信息 `meta`
+
+```ts
+interface RegionMeta {
+  version: string; // 生成该数据集的包版本，如 "0.7.0"
+  source: string; // 源数据页面地址
+  generatedAt: string; // 生成日期（UTC），ISO 8601 日历日期，如 "2026-12-08"
+  counts: { province: number; city: number; county: number };
+}
+```
+
+`meta` 只在 `chinese_regions` 与 `chinese_regions/all` 两个入口中提供；`province` / `city` / `county` 分层入口为纯数组，便于直接遍历。
 
 ### 省级 `province`
 
@@ -272,36 +314,46 @@ interface Regions {
 interface Province {
   code: number; // 当前行政区划代码
   name: string; // 当前行政区划名称
+  region?: "HK" | "MO" | "TW"; // 仅香港、澳门、台湾三个省级记录携带
 }
 ```
 
-| 字段   | 类型     | 说明             |
-| ------ | -------- | ---------------- |
-| `code` | `number` | 当前行政区划代码 |
-| `name` | `string` | 当前行政区划名称 |
+| 字段     | 类型                            | 说明                             |
+| -------- | ------------------------------- | -------------------------------- |
+| `code`   | `number`                        | 当前行政区划代码                 |
+| `name`   | `string`                        | 当前行政区划名称                 |
+| `region` | `"HK" \| "MO" \| "TW" \| undefined` | 港澳台标记；其下辖记录通过 `p_code` 继承 |
 
 ### 市级 `city`
 
 ```ts
-interface City extends Province {
+interface City {
   p_code: number; // 所属省级行政区划代码
   p_name: string; // 所属省级行政区划名称
+  code: number; // 当前行政区划代码
+  name: string; // 当前行政区划名称
+  synthetic?: boolean; // 仅省直辖县级单位的汇总记录为 true
 }
 ```
 
-| 字段     | 类型     | 说明                 |
-| -------- | -------- | -------------------- |
-| `p_code` | `number` | 所属省级行政区划代码 |
-| `p_name` | `string` | 所属省级行政区划名称 |
-| `code`   | `number` | 当前行政区划代码     |
-| `name`   | `string` | 当前行政区划名称     |
+| 字段        | 类型      | 说明                                                                 |
+| ----------- | --------- | -------------------------------------------------------------------- |
+| `p_code`    | `number`  | 所属省级行政区划代码                                                 |
+| `p_name`    | `string`  | 所属省级行政区划名称                                                 |
+| `code`      | `number`  | 当前行政区划代码                                                     |
+| `name`      | `string`  | 当前行政区划名称                                                     |
+| `synthetic` | `boolean` | 可选。源数据无对应市级记录时由解析器合成，即 `XX9000` 汇总码（4 条） |
 
 ### 区县级 `county`
 
 ```ts
-interface County extends City {
+interface County {
+  p_code: number; // 所属省级行政区划代码
+  p_name: string; // 所属省级行政区划名称
   c_code: number; // 所属市级行政区划代码
   c_name: string; // 所属市级行政区划名称
+  code: number; // 当前行政区划代码
+  name: string; // 当前行政区划名称
 }
 ```
 
@@ -375,11 +427,14 @@ interface County extends City {
 }
 ```
 
-特殊情形：
+特殊情形（集成时不可做“三级齐全、名称唯一”的假设）：
 
-- 对于北京、天津、上海、重庆等直辖市，以及香港、澳门等特别行政区，省、市信息是相同的；
-- 对于省（自治区）直辖的县级行政区（区划代码第 3、4 位为 `90`，如 `419001` 济源市），其所属市级行政区为汇总码 `XX9000`（如 `419000`），名称取自源数据中的「省直辖县级行政单位」；
-- 对于澳门特别行政区,由于民政部未发布正式数据，而“澳门、氹仔、路环”的地理分区略显粗放，因而采用约定俗成的“堂区”这一教源分区。
+- 对于北京、天津、上海、重庆等直辖市，以及香港、澳门等特别行政区，省、市信息是相同的（`code` 与 `p_code` 一致），共 6 组；
+- 对于省（自治区）直辖的县级行政区（区划代码第 3、4 位为 `90`，如 `419001` 济源市），其所属市级行政区为汇总码 `XX9000`（如 `419000`），名称取自源数据中的「省直辖县级行政单位」，并带 `synthetic: true`；这 4 条记录名称重复，按名称渲染需自行区分；
+- 东莞市（`441900`）、中山市（`442000`）、儋州市（`460400`）、嘉峪关市（`620200`）不设区县，其 `county` 列表为空数组，级联选择器需允许市级即终止；
+- 台湾省屏东县（`711600`）下辖来义乡、牡丹乡、车城乡、满州乡各有两条同名记录（代码不同），以名称为 key 建立映射会丢数据，应以 `code` 为 key；
+- `code` / `p_code` / `c_code` 均为 `number`，统一为 6 位数字；`<select>` 的 `value` 是字符串，比较前需 `Number()` 转换；
+- 对于澳门特别行政区，由于民政部未发布正式数据，而“澳门、氹仔、路环”的地理分区略显粗放，因而采用约定俗成的“堂区”这一教源分区。
 
 此外，一些经济概念上的区域并非行政区划。例如，[成都市天府新区](https://cdstfxq.sczwfw.gov.cn/)作为四川省成都市的直管区（如华阳街道、万安街道、兴隆街道等），虽然经济和社会事务由四川省天府新区管理委员会（省级派出机构）直接进行管理，但在行政区划上仍属于成都市双流区。
 

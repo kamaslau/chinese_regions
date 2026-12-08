@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.7.0
+
+包的发布形态与数据契约调整，集成方需要相应迁移：
+
+- 入口改为声明式 `exports`：`.`（全量）、`/all`、`/province`、`/city/<p_code>`、`/county/<c_code>`，旧深路径 `/out/*` 仍可用
+- 新增 `types` 声明，类型从全局 `declare global` 改为模块导出，不再污染使用方全局作用域
+- 分层产物 `province.min.json`、`city/<p_code>.json`、`county/<c_code>.json`，两份聚合文档另附 `.gz` / `.br` 预压缩副本
+- 数据集新增 `meta`（`version` / `source` / `generatedAt` / `counts`）、省级 `region`（`HK` / `MO` / `TW`）、市级 `synthetic`（省直辖汇总记录）字段
+- `files` 白名单收紧：不再随包发布 `dist/`、`src/`、`tests/`；`koa` / `@koa/router` / `fs-extra` 移入 `devDependencies`；`prepare` 钩子改为失败不阻断
+- 修复：香港特别行政区的市级记录代码与下辖区县 `c_code` 不一致（`810100` → `810000`）
+
 ## 0.3.x
 
 - 西藏自治区

@@ -1,7 +1,8 @@
 // External
-import fs from 'fs-extra'
 import * as cheerio from 'cheerio'
-import path from 'node:path'
+
+// Local
+import type { City, Province, RegionCode, Regions } from './types.ts'
 
 /** Length of a full administrative division code, e.g. `110101`. */
 const CODE_LENGTH = 6
@@ -35,6 +36,16 @@ const isProvinceAdministeredCounty = (code: number): boolean =>
   Math.floor(code / CITY_SUFFIX) % CITY_SUFFIX === PROVINCE_ADMINISTERED_MARKER
 
 /**
+ * Region tag of the provinces whose data the MCA does not publish. Their
+ * descendants come from `src/static`, so the tag lives on the province record.
+ */
+const REGION_BY_PROVINCE: Record<number, RegionCode> = {
+  710000: 'TW',
+  810000: 'HK',
+  820000: 'MO'
+}
+
+/**
  * Return the synthesized city that carries province-administered counties,
  * creating it on first use. Codes such as `419001` (济源市) have no
  * prefecture-level row in the source table, hence the `419000` container.
@@ -53,7 +64,8 @@ const upsertProvinceAdministeredCity = (
     p_code: province.code,
     p_name: province.name,
     code,
-    name: label ?? DEFAULT_PROVINCE_ADMINISTERED_NAME
+    name: label ?? DEFAULT_PROVINCE_ADMINISTERED_NAME,
+    synthetic: true
   }
   cities.push(created)
 
@@ -124,7 +136,8 @@ const parseRawHTML = (payload: string): Regions => {
     const code = Number(digits)
 
     if (isProvinceCode(code)) {
-      province = { code, name }
+      const region = REGION_BY_PROVINCE[code]
+      province = region === undefined ? { code, name } : { code, name, region }
       dataset.province.push(province)
       city = undefined
       groupName = undefined
@@ -178,28 +191,4 @@ const parseRawHTML = (payload: string): Regions => {
   return dataset
 }
 
-/**
- * Write the dataset to `<dir>/<fileName>.min.json`.
- *
- * @param payload Dataset to write.
- * @param dir Absolute directory, or a path resolved against the working directory.
- * @param fileName Base name without extension.
- * @returns Paths of the generated files.
- */
-const generateJSON = (
-  payload: Regions,
-  dir: string = path.resolve('out'),
-  fileName: string = 'all'
-): { minified: string } => {
-  const targetDir = path.isAbsolute(dir) ? dir : path.resolve(dir)
-  const paths = {
-    minified: path.join(targetDir, `${fileName}.min.json`)
-  }
-
-  fs.ensureDirSync(targetDir)
-  fs.writeJSONSync(paths.minified, payload)
-
-  return paths
-}
-
-export { fetchSource, parseRawHTML, generateJSON }
+export { fetchSource, parseRawHTML }

@@ -1,5 +1,8 @@
 import { Router } from '@koa/router'
 
+// Local
+import type { APIResponse, City, Province } from '../types.ts'
+
 export const router = new Router()
 router.prefix('/province')
 

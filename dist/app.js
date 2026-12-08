@@ -5,14 +5,16 @@ import fs from 'fs-extra';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 // Local
-import { consoleInit, consoleStart, briefLog } from './utils.js';
-import { fetchSource, parseRawHTML, generateJSON } from './processor.js';
+import { consoleInit, consoleStart, briefLog, readPackageMeta } from './utils.js';
+import { fetchSource, parseRawHTML } from './processor.js';
+import { writeArtifacts } from './artifacts.js';
 import { router as apiRouter } from './routers/index.js';
 const isDev = process.env.NODE_ENV !== 'production';
 const fileName = fileURLToPath(import.meta.url);
 const dirName = dirname(fileName);
 const projectRoot = resolve(dirName, '..');
 const serverPort = Number(process.env.PORT ?? 3000);
+const packageVersion = readPackageMeta().version ?? '0.0.0';
 // Emit bootstrap information
 consoleInit();
 const app = new Koa();
@@ -38,11 +40,11 @@ catch (error) {
 // Always publish a dataset (empty on failure) so the routers keep answering
 // with an empty list instead of throwing on an undefined context property.
 app.context.dataset = dataset;
-if (Object.keys(dataset).length === 0) {
+if (dataset.province.length === 0) {
     console.warn('Dataset not loaded into app.context.dataset');
 }
 else if (isDev) {
-    console.log('Dataset loaded into app.context.dataset: ', `${dataset.province?.length} provinces\n`, `${dataset.city?.length} cities\n`, `${dataset.county?.length} counties`);
+    console.log('Dataset loaded into app.context.dataset: ', `${dataset.province.length} provinces\n`, `${dataset.city.length} cities\n`, `${dataset.county.length} counties`);
 }
 // Create the router instance
 const router = new Router();
@@ -119,12 +121,22 @@ router.get('/parse', async (ctx) => {
     }
     // Publish the dataset to app.context
     app.context.dataset = parsed;
-    // Generate the distributable files
-    const files = generateJSON(parsed, join(projectRoot, 'out'));
+    // Write the full document and the layered per-province / per-city files
+    const manifest = writeArtifacts(parsed, {
+        dir: join(projectRoot, 'out'),
+        version: packageVersion,
+        source: process.env.SOURCE_URL ?? ''
+    });
     ctx.status = 200;
     ctx.body = {
         dataset: parsed,
-        files
+        files: {
+            all: manifest.all,
+            province: manifest.province,
+            city: manifest.city.length,
+            county: manifest.county.length,
+            total: manifest.files.length
+        }
     };
 });
 app.listen(serverPort);

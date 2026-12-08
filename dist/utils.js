@@ -138,4 +138,4 @@ const briefLog = async (ctx, next) => {
     ctx.set('APP-Client-IP', getClientIP(ctx.req));
     console.log(`${ctx.ip} > ${ctx.method} ${ctx.url} - ${durationText}`);
 };
-export { periods, getTimeString, getLocalIP, getClientIP, consoleInit, consoleStart, briefLog };
+export { periods, getTimeString, getLocalIP, getClientIP, consoleInit, consoleStart, briefLog, readPackageMeta };

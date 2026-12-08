@@ -1,7 +1,7 @@
 {
   "name": "chinese_regions",
-  "version": "0.6.0",
-  "description": "中华人民共和国民政部省、市、区/县级行政区划代码及名称。港澳台地区等均已包含。当前数据最后更新于2025年5月14日，根据中华人民共和国民政部于2024年04月25日最新发布的数据生成。",
+  "version": "0.7.0",
+  "description": "中华人民共和国民政部省、市、区/县级行政区划代码及名称，港澳台地区均已包含。数据来源、生成日期与记录数见数据集 meta 字段。",
   "keywords": [
     "省市区",
     "行政区",
@@ -25,16 +25,63 @@
   },
   "type": "module",
   "main": "out/all.min.json",
+  "types": "types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./out/all.min.json"
+    },
+    "./all": {
+      "types": "./types/index.d.ts",
+      "default": "./out/all.min.json"
+    },
+    "./province": {
+      "types": "./types/province.d.ts",
+      "default": "./out/province.min.json"
+    },
+    "./province.json": {
+      "types": "./types/province.d.ts",
+      "default": "./out/province.min.json"
+    },
+    "./city/*.json": {
+      "types": "./types/city.d.ts",
+      "default": "./out/city/*.json"
+    },
+    "./city/*": {
+      "types": "./types/city.d.ts",
+      "default": "./out/city/*.json"
+    },
+    "./county/*.json": {
+      "types": "./types/county.d.ts",
+      "default": "./out/county/*.json"
+    },
+    "./county/*": {
+      "types": "./types/county.d.ts",
+      "default": "./out/county/*.json"
+    },
+    "./out/*": "./out/*",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "out",
+    "types/index.d.ts",
+    "types/province.d.ts",
+    "types/city.d.ts",
+    "types/county.d.ts",
+    "CHANGE_LOG.md"
+  ],
   "scripts": {
     "build": "tsc && node scripts/copy-assets.mjs",
     "start": "node --env-file-if-exists=.env.local dist/app.js",
     "start:dev": "node --env-file-if-exists=.env.local --watch=.env.local --watch=pnpm-lock.yaml --watch=tsconfig.json --watch-path=./src --watch-path=./types src/app.ts",
     "test": "node --test",
     "lint": "eslint --fix .",
-    "prepare": "husky"
+    "prepare": "husky || true"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@koa/router": "^15.7.1",
     "@tsconfig/node26": "^26.0.2",
     "@types/fs-extra": "^11.0.4",
     "@types/koa": "^3.0.4",
@@ -42,14 +89,11 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "cheerio": "^1.2.0",
     "eslint": "^10.16.0",
+    "fs-extra": "^11.4.1",
     "husky": "^9.1.7",
+    "koa": "^3.3.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.74.0"
-  },
-  "dependencies": {
-    "@koa/router": "^15.7.1",
-    "fs-extra": "^11.4.1",
-    "koa": "^3.3.0"
   },
   "repository": {
     "type": "git",

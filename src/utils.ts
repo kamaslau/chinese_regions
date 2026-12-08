@@ -223,5 +223,6 @@ export {
   getClientIP,
   consoleInit,
   consoleStart,
-  briefLog
+  briefLog,
+  readPackageMeta
 }

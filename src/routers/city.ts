@@ -1,5 +1,8 @@
 import { Router } from '@koa/router'
 
+// Local
+import type { County } from '../types.ts'
+
 export const router = new Router()
 router.prefix('/city')
 

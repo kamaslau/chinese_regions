@@ -20,7 +20,7 @@
 
 ### 前端开发
 
-适用于级联选择器等组件，推荐部署到 CDN。
+适用于级联选择器等组件，推荐部署到 CDN。TypeScript 已适配 v7 编译，v6 ESLint
 
 1. 输出并选择 province 键下的省级行政区
 2. 根据 province 值输出 city 键下的市级行政区
@@ -44,12 +44,12 @@ pnpm add chinese_regions
 
 包提供以下入口，均已在 `package.json#exports` 中声明，可直接被 TypeScript 识别，无需手写 `declare module`：
 
-| 入口 | 内容 | 大小（gzip） |
-| --- | --- | --- |
-| `chinese_regions` | 全量文档（`meta` + 省 + 市 + 区县） | 约 38 KB |
-| `chinese_regions/province` | 34 条省级行政区 | 约 0.6 KB |
-| `chinese_regions/city/<p_code>` | 某省下辖的市级列表 | 约 0.3–1.5 KB |
-| `chinese_regions/county/<c_code>` | 某市下辖的区县列表 | 约 0.2–4 KB |
+| 入口                              | 内容                                | 大小（gzip）  |
+| --------------------------------- | ----------------------------------- | ------------- |
+| `chinese_regions`                 | 全量文档（`meta` + 省 + 市 + 区县） | 约 38 KB      |
+| `chinese_regions/province`        | 34 条省级行政区                     | 约 0.6 KB     |
+| `chinese_regions/city/<p_code>`   | 某省下辖的市级列表                  | 约 0.3–1.5 KB |
+| `chinese_regions/county/<c_code>` | 某市下辖的区县列表                  | 约 0.2–4 KB   |
 
 `all.min.json` 与 `province.min.json` 附带预压缩的 `.gz` / `.br` 文件（如 `chinese_regions/out/all.min.json.br`），供不开启压缩的静态主机直接命中；`city/` 与 `county/` 下的单文件仅数百字节至数 KB，交由服务器或 CDN 实时压缩（如 jsDelivr、nginx `gzip on`），以免单包体积翻三倍。
 
@@ -83,7 +83,12 @@ const cities = await import(`chinese_regions/city/${provinceCode}.json`, {
 ```json title="./package.json"
 {
   "dependencies": {
-    "tailwindcss": "^4.2.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6"
   }
 }
 ```
@@ -91,7 +96,7 @@ const cities = await import(`chinese_regions/city/${provinceCode}.json`, {
 ```typescript title="./src/components/RegionSelector.tsx"
 // RegionSelector.tsx
 // Author: Lau, Kamas
-// CreatedAt: 2026-02-20
+// CreatedAt: 2026-12-11
 // Use with:
 // import RegionSelector from "@/components/RegionSelector";
 // <RegionSelector />
@@ -318,10 +323,10 @@ interface Province {
 }
 ```
 
-| 字段     | 类型                            | 说明                             |
-| -------- | ------------------------------- | -------------------------------- |
-| `code`   | `number`                        | 当前行政区划代码                 |
-| `name`   | `string`                        | 当前行政区划名称                 |
+| 字段     | 类型                                | 说明                                     |
+| -------- | ----------------------------------- | ---------------------------------------- |
+| `code`   | `number`                            | 当前行政区划代码                         |
+| `name`   | `string`                            | 当前行政区划名称                         |
 | `region` | `"HK" \| "MO" \| "TW" \| undefined` | 港澳台标记；其下辖记录通过 `p_code` 继承 |
 
 ### 市级 `city`

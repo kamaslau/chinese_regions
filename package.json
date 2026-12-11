@@ -84,8 +84,8 @@
     "@koa/router": "^15.7.1",
     "@tsconfig/node26": "^26.0.2",
     "@types/fs-extra": "^11.0.4",
-    "@types/koa": "^3.0.4",
-    "@types/node": "^26.6.11",
+    "@types/koa": "^3.0.6",
+    "@types/node": "^26.6.12",
     "@typescript/native": "npm:typescript@^7.0.2",
     "cheerio": "^1.2.0",
     "eslint": "^10.16.0",
@@ -93,7 +93,7 @@
     "husky": "^9.1.7",
     "koa": "^3.3.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   },
   "repository": {
     "type": "git",

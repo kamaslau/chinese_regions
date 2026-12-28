@@ -85,9 +85,12 @@ const fetchSource = async (url: URL): Promise<string> => {
       }
       return await res.text()
     })
-    .catch((error: unknown) => console.error(error))
+    .catch((error: unknown) => {
+      console.error(error)
+      return ''
+    })
 
-  return result ?? ''
+  return result
 }
 
 /**
@@ -164,7 +167,10 @@ const parseRawHTML = (payload: string): Regions => {
     // under the province row, so a city record is synthesized once.
     let targetCity: City
     if (isProvinceAdministeredCounty(code)) {
+      // Track the container city so any following county rows of the same
+      // province attach to it instead of the preceding prefecture.
       targetCity = upsertProvinceAdministeredCity(dataset.city, province, code, groupName)
+      city = targetCity
     } else if (city !== undefined && city.p_code === province.code) {
       targetCity = city
     } else {

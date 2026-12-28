@@ -63,8 +63,11 @@ const fetchSource = async (url) => {
         }
         return await res.text();
     })
-        .catch((error) => console.error(error));
-    return result ?? '';
+        .catch((error) => {
+        console.error(error);
+        return '';
+    });
+    return result;
 };
 /**
  * Parse the raw HTML into the dataset.
@@ -132,7 +135,10 @@ const parseRawHTML = (payload) => {
         // under the province row, so a city record is synthesized once.
         let targetCity;
         if (isProvinceAdministeredCounty(code)) {
+            // Track the container city so any following county rows of the same
+            // province attach to it instead of the preceding prefecture.
             targetCity = upsertProvinceAdministeredCity(dataset.city, province, code, groupName);
+            city = targetCity;
         }
         else if (city !== undefined && city.p_code === province.code) {
             targetCity = city;

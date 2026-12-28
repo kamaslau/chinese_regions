@@ -1,6 +1,6 @@
 {
   "name": "chinese_regions",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "中华人民共和国民政部省、市、区/县级行政区划代码及名称，港澳台地区均已包含。数据来源、生成日期与记录数见数据集 meta 字段。",
   "keywords": [
     "省市区",

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.7.1
+
+- 依赖升级与供应链漏洞修复：`koa`、`eslint`、`typescript-eslint`、`@koa/router`、`@typescript/native` 升至最新范围内版本；新增 `pnpm` overrides 修复 `parse5`、`css-what`、`undici` 传递性漏洞
+- 修复：省直辖县级行政区（`XX9000`）汇总块之后的县记录会错误挂到前一个地级市的问题
+- 清理：移除未使用的 `periods` / `getTimeString`、`consoleStart` 中不可达的 GraphQL 分支、调试注释与 `serialize` 导出
+- 完整发布说明见 [release-notes/0.7.1.md](./release-notes/0.7.1.md)
+
 ## 0.7.0
 
 包的发布形态与数据契约调整，集成方需要相应迁移：

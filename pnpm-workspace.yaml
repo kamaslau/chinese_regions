@@ -1,5 +1,5 @@
-allowBuilds:
-  esbuild: true
 minimumReleaseAge: 60
-onlyBuiltDependencies:
-  - esbuild
+overrides:
+  parse5-parser-stream: ^8.1.1
+  parse5: ^8.1.1
+  css-what: ^8.1.0

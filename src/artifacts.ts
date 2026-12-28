@@ -146,4 +146,4 @@ const writeArtifacts = (dataset: Regions, options: ArtifactOptions): ArtifactMan
   }
 }
 
-export { writeArtifacts, serialize }
+export { writeArtifacts }

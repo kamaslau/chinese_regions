@@ -93,4 +93,4 @@ const writeArtifacts = (dataset, options) => {
         files
     };
 };
-export { writeArtifacts, serialize };
+export { writeArtifacts };

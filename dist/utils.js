@@ -18,27 +18,6 @@ const readPackageMeta = () => {
         return {};
     }
 };
-const periods = {
-    _h: 3600,
-    _d: 86400,
-    _week: 604800,
-    _m28d: 2419200,
-    _m29d: 2505600,
-    _m30d: 2592000,
-    _m31d: 2678400,
-    _y365d: 31536000,
-    _y366d: 31622400
-};
-/**
- * 获取当前时间戳
- *
- * 以当前本地语言显示
- *
- * @returns { string }
- */
-const getTimeString = (locale = process.env.LOCALE ?? 'en-US') => {
-    return new Date().toLocaleString(locale);
-};
 /**
  * 获取本地IP地址
  *
@@ -48,7 +27,6 @@ const getTimeString = (locale = process.env.LOCALE ?? 'en-US') => {
  * @returns { array }
  */
 const getLocalIP = (internal = undefined, family = ['IPv4', 'IPv6']) => {
-    // console.log('getLocalIP: ', internal, family)
     const result = [];
     const interfaces = os.networkInterfaces();
     if (Object.keys(interfaces).length === 0) {
@@ -72,26 +50,22 @@ const getLocalIP = (internal = undefined, family = ['IPv4', 'IPv6']) => {
             }
         }
     }
-    // console.log('result: ', result)
     return result;
 };
 /**
  * 获取请求IP地址
  *
- * 在koa.js中间件中，通过 ctx.ip 可直接获取
+ * 优先取反向代理头，其次取连接层地址。
  *
  * @param req
  * @returns {string} IP地址
  */
 const getClientIP = (req) => {
-    // console.log('getClientIP: ', req)
-    // 判断是否有反向代理 IP
-    const result = req.headers['x-forwarded-for'] ?? // 判断是否有反向代理 IP
+    const result = req.headers['x-forwarded-for'] ??
         req.headers['x-real-ip'] ??
-        req.connection.remoteAddress ?? // 判断 connection 的远程 IP
-        req.socket.remoteAddress ?? // 判断后端的 socket 的 IP
+        req.connection.remoteAddress ??
+        req.socket.remoteAddress ??
         req.connection.socket?.remoteAddress ?? '';
-    // console.log('result: ', result)
     return typeof result === 'string' ? result : result.join(',');
 };
 /**
@@ -105,30 +79,19 @@ const consoleInit = () => {
 };
 /**
  * 输出业务启动信息
- *
- * @param graphqlPath {undefined|string} GraphQL服务路径
  */
-const consoleStart = (graphqlPath = undefined) => {
+const consoleStart = () => {
     const serverPort = process.env.PORT ?? 3000;
     console.log('\x1b[32m%s\x1b[0m', `\n👂 Koa.js now listening on ${serverPort} at:\n`);
     console.log('\x1b[32m%s\x1b[33m', 'Root    ', `http://localhost:${serverPort}`);
-    if (typeof graphqlPath === 'string') {
-        console.log('\x1b[32m%s\x1b[33m%s\x1b[0m', 'GraphQL  ', `http://localhost:${serverPort}${graphqlPath}\n`);
-    }
     // 输出本地IP
     const localIPs = getLocalIP(undefined, ['IPv4']);
     localIPs.forEach(item => {
         console.log('\x1b[32m%s\x1b[33m', 'Root    ', `http://${item.address}:${serverPort} (${item.internal === true ? 'local' : 'external'})`);
-        if (typeof graphqlPath === 'string') {
-            console.log('\x1b[32m%s\x1b[33m%s\x1b[0m', 'GraphQL  ', `http://${item.address}:${serverPort}${graphqlPath} (${item.internal === true ? 'local' : 'external'})\n`);
-        }
     });
     console.log('\x1b[32m%s\x1b[0m', '🟢 ============================\n');
 };
 const briefLog = async (ctx, next) => {
-    // 按需开启不同测试信息的输出
-    // console.log('ctx.req(node req): ', ctx.req)
-    // console.log('ctx.request: ', ctx.request)
     const start = Date.now();
     if (ctx.url !== '/favicon.ico')
         await next();
@@ -138,4 +101,4 @@ const briefLog = async (ctx, next) => {
     ctx.set('APP-Client-IP', getClientIP(ctx.req));
     console.log(`${ctx.ip} > ${ctx.method} ${ctx.url} - ${durationText}`);
 };
-export { periods, getTimeString, getLocalIP, getClientIP, consoleInit, consoleStart, briefLog, readPackageMeta };
+export { getLocalIP, getClientIP, consoleInit, consoleStart, briefLog, readPackageMeta };
